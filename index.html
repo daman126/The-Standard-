@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Standard</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:ital,wght@1,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--card:#0e0e0ee6;--tx:#fff;--g:#d4af37}
+.light{--bg:#fff;--card:#fffffff0;--tx:#000;--g:#8a6d10}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px Barlow,sans-serif;min-height:100vh}
+h1,h2,h3,.logo{font-family:'Barlow Condensed',sans-serif;font-style:italic;margin:.3em 0}.logo{font-size:2.4em;color:var(--g)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px}main{max-width:1000px;margin:auto;padding:10px}
+button,input,select,textarea{font:inherit;padding:9px;border:1px solid var(--g);border-radius:4px;background:var(--card);color:var(--tx)}
+button{cursor:pointer;white-space:nowrap}.on,.go{background:var(--g);color:#000}
+.card{background:var(--card);border:1px solid #d4af3766;padding:12px;margin:8px 0;border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.grid .card{margin:0}
+form{display:grid;gap:8px}dialog{background:var(--bg);color:var(--tx);border:1px solid var(--g);width:min(92vw,440px);max-height:85vh}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal button{padding:8px 0}
+svg{width:100%}.big{font-size:2em;color:var(--g)}
+#bg{position:fixed;inset:0;z-index:-1}
+.clouds{background:radial-gradient(ellipse 60% 18% at 20% 15%,#8886,transparent),radial-gradient(ellipse 70% 22% at 85% 45%,#aaa4,transparent),radial-gradient(ellipse 80% 20% at 30% 85%,#9995,transparent)}
+.running{background:repeating-linear-gradient(100deg,transparent 0 90px,#d4af3718 90px 93px)}
+.gym{background:repeating-radial-gradient(circle at 100% 0,transparent 0 60px,#d4af3718 60px 70px)}
+.training{background:linear-gradient(90deg,#d4af3718 2px,transparent 2px) 0 0/120px}
+.recovery{background:radial-gradient(circle at 50% 100%,#8884,transparent 70%)}
+.injuries,.goals,.calendar,.chat,.settings{background:linear-gradient(#d4af3710 1px,transparent 1px) 0 0/100% 36px}
+i.s{position:fixed;top:-9px;width:4px;height:4px;border-radius:9px;background:#999;animation:f linear infinite;pointer-events:none}@keyframes f{to{transform:translate(30px,105vh)}}
+.body{max-width:220px;margin:auto;animation:spin 9s linear infinite}.body:hover,.body:active{animation-play-state:paused}@keyframes spin{50%{transform:rotateY(180deg)}to{transform:rotateY(360deg)}}
+.body [data-p]{cursor:pointer;stroke:#000}@media(prefers-reduced-motion:reduce){.body,i.s{animation:none}}
+</style></head><body><div id="bg" class="clouds"></div><div id="app"></div><dialog id="dlg"></dialog>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import * as A from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import * as F from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
+import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
+// PASTE YOUR FIREBASE DETAILS HERE
+const config={apiKey:"AIzaSyCC6hgk4gsF9FhXxeYLWrAXIUzU3667-ss",authDomain:"the-standard-100.firebaseapp.com",projectId:"the-standard-100",storageBucket:"the-standard-100.firebasestorage.app",messagingSenderId:"128008555823",appId:"1:128008555823:web:b2e7fd9d930127518ce5da"}, RECAPTCHA_KEY="6LfB7k0uAAAAAGGDsJ1JBzKJ6owHaiQNdOr1C2nm";
+const app=initializeApp(config);
+if(RECAPTCHA_KEY!=="PASTE")initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(RECAPTCHA_KEY),isTokenAutoRefreshEnabled:true});
+const auth=A.getAuth(app),db=F.getFirestore(app),model=getGenerativeModel(getAI(app,{backend:new GoogleAIBackend()}),{model:"gemini-3.8-flash"});
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),today=()=>new Date().toLocaleDateString('en-CA');
+const PAGES=['home','running','gym','training','recovery','injuries','goals','calendar','chat','settings'];
+let user,data=[],prefs={hidden:[]},page='home',month=new Date(),chat=[];
+const col=()=>F.collection(db,'users',user.uid,'entries'),pref=()=>F.doc(db,'users',user.uid,'meta','prefs');
+const add=async e=>{const r=await F.addDoc(col(),e);data.push({...e,id:r.id});draw()};
+const of=t=>data.filter(e=>e.type===t).sort((a,b)=>b.date.localeCompare(a.date));
+const ask=async p=>(await model.generateContent(p)).response.text();
+const fail=e=>alert('That did not work: '+e.message);
+addEventListener('unhandledrejection',e=>fail(e.reason));
+for(let i=0;i<45;i++)document.body.insertAdjacentHTML('beforeend',`<i class="s" style="left:${Math.random()*100}%;animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*9}s"></i>`);
+
+const FIELDS={run:['km','minutes','pace','notes'],gym:['exercise','weight kg','reps','sets'],training:['sport','minutes','what you did'],recovery:['sleep hours','cold plunge min','sauna min','notes'],goal:['goal','target','current','unit'],event:['title','notes']};
+const LIFTS=['Squat','Bench press','Deadlift','Overhead press','Pull-up','Row','Lunge','Hip thrust','Romanian deadlift','Plank'];
+function modal(html){const d=$('#dlg');d.innerHTML=html+'<p><button id="x">Close</button></p>';if(!d.open)d.showModal();$('#x').onclick=()=>d.close();return d}
+function entry(type,v={}){
+ modal(`<h2>Add ${type}</h2><form><input name="date" type="date" required value="${esc(v.date||today())}">${FIELDS[type].map(f=>`<input name="${f}" placeholder="${f}" value="${esc(v[f])}" ${type=='gym'&&f=='exercise'?'list="lifts"':''}>`).join('')}<datalist id="lifts">${LIFTS.map(l=>`<option>${l}`).join('')}</datalist><button class="go">Looks right, save</button></form>`);
+ $('#dlg form').onsubmit=async e=>{e.preventDefault();const o={type,...Object.fromEntries(new FormData(e.target))};$('#dlg').close();await add(o)}}
+async function photo(file){
+ modal('<p>Reading your photo…</p>');
+ const b=await new Promise(r=>{const f=new FileReader;f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(file)});
+ const t=await ask([`Read this run screenshot. Reply only JSON with keys date (YYYY-MM-DD, "" if not shown), km, minutes, pace, notes.`,{inlineData:{data:b,mimeType:file.type}}]);
+ entry('run',JSON.parse(t.match(/\{[\s\S]*\}/)[0]))}
+async function gpx(file){
+ const x=new DOMParser().parseFromString(await file.text(),'text/xml'),p=[...x.querySelectorAll('trkpt')];
+ let km=0;const r=Math.PI/180;
+ for(let i=1;i<p.length;i++){const [a,b,c,d]=[p[i-1],p[i]].flatMap(n=>[n.getAttribute('lat')*r,n.getAttribute('lon')*r]);km+=12742*Math.asin(Math.sqrt(Math.sin((c-a)/2)**2+Math.cos(a)*Math.cos(c)*Math.sin((d-b)/2)**2))}
+ const t=p.map(n=>Date.parse(n.querySelector('time')?.textContent)).filter(Boolean),min=t.length?(t.at(-1)-t[0])/6e4:0,pc=min/km;
+ entry('run',{date:t[0]?new Date(t[0]).toLocaleDateString('en-CA'):'',km:km.toFixed(2),minutes:min.toFixed(1),pace:min&&km?`${Math.floor(pc)}:${String(Math.floor(pc%1*60)).padStart(2,'0')} /km`:''})}
+function runMenu(){
+ modal('<h2>Running</h2><p><button class="go" id="see">See my data</button></p><label>Strava screenshot<input type="file" accept="image/*" id="ph"></label><br><label>Strava GPX file<input type="file" accept=".gpx" id="gx"></label><p><button id="man">Type it in</button></p>');
+ $('#see').onclick=()=>$('#dlg').close();$('#man').onclick=()=>entry('run');
+ $('#ph').onchange=e=>photo(e.target.files[0]).catch(fail);$('#gx').onchange=e=>gpx(e.target.files[0]).catch(fail)}
+
+function chart(title,pairs){const m=Math.max(1,...pairs.map(p=>p[1])),w=300/(pairs.length||1);
+ return `<div class="card"><h3>${title}</h3><svg viewBox="0 0 300 110">${pairs.map(([k,v],i)=>`<rect x="${i*w+2}" y="${90-v/m*75}" width="${w-4}" height="${v/m*75}" fill="#d4af37"/><text x="${i*w+w/2}" y="105" font-size="9" text-anchor="middle" fill="currentColor">${esc(k)}</text><text x="${i*w+w/2}" y="${86-v/m*75}" font-size="9" text-anchor="middle" fill="currentColor">${Math.round(v*10)/10||''}</text>`).join('')}</svg></div>`}
+function sums(list,key,field){const o={};[...list].reverse().forEach(e=>{const k=key(e.date);o[k]=(o[k]||0)+(+e[field]||0)});return Object.entries(o).slice(-8)}
+const week=d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-(x.getDay()+6)%7);return x.getDate()+'/'+(x.getMonth()+1)};
+const rows=l=>l.map(e=>`<div class="card"><b>${esc(e.date)} ${e.type}</b><br>${Object.entries(e).filter(([k,v])=>v&&!['id','type','date','history'].includes(k)).map(([k,v])=>esc(k)+': '+esc(v)).join(', ')} <button data-del="${e.id}">Delete</button></div>`).join('')||'<p>Nothing here yet. Add your first one.</p>';
+function calendar(type){const y=month.getFullYear(),m=month.getMonth();let h=`<div class="card"><button data-m="-1">Back</button> <b>${month.toLocaleString('en-NZ',{month:'long',year:'numeric'})}</b> <button data-m="1">Next</button><div class="cal">`+'<span></span>'.repeat((new Date(y,m,1).getDay()+6)%7);
+ for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const k=new Date(y,m,d).toLocaleDateString('en-CA'),n=data.filter(e=>e.date===k&&(!type||e.type===type)).length;h+=`<button data-day="${k}" data-t="${type||''}" class="${n?'on':''}">${d}</button>`}return h+'</div></div>'}
+
+const PARTS={Head:[50,4,20,22],Neck:[55,26,10,8],'Left shoulder':[76,34,16,16],'Right shoulder':[28,34,16,16],Chest:[44,34,32,32],Core:[46,66,28,32],Hips:[44,98,32,18],'Left arm':[79,50,11,62],'Right arm':[30,50,11,62],'Left thigh':[61,116,15,46],'Right thigh':[44,116,15,46],'Left knee':[61,162,14,14],'Right knee':[45,162,14,14],'Left shin and ankle':[62,176,12,50],'Right shin and ankle':[46,176,12,50]};
+const body=()=>`<svg class="body" viewBox="0 0 120 232">${Object.entries(PARTS).map(([n,[x,y,w,h]])=>{const s=of('injury').filter(i=>i.part===n&&i.status!=='Healed').map(i=>i.status);return `<rect data-p="${n}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${s.includes('Injured')?'#d33':s.length?'#f90':'#2a5'}"><title>${n}</title></rect>`}).join('')}</svg>`;
+function injury(part){modal(`<h2>${part}</h2>${rows(of('injury').filter(i=>i.part===part))}<form><input name="name" required placeholder="Injury, e.g. rotator cuff strain"><select name="status"><option>Injured<option>Niggle<option>Healed</select><input name="notes" placeholder="Notes"><button class="go">Save injury</button></form>`);
+ $('#dlg form').onsubmit=async e=>{e.preventDefault();$('#dlg').close();await add({type:'injury',part,date:today(),...Object.fromEntries(new FormData(e.target))})}}
+
+const context=()=>JSON.stringify(data.slice(-80).map(({id,history,...e})=>e));
+const card=(p,t,v)=>`<button class="card" data-go="${p}">${t}<div class="big">${v}</div></button>`;
+const addBtn=t=>`<button class="go" data-add="${t}">Add ${t}</button>`;
+const VIEW={
+home(){const r=of('run'),km=r.filter(e=>week(e.date)===week(today())&&e.date.slice(0,4)===today().slice(0,4)).reduce((s,e)=>s+(+e.km||0),0);
+ return `<div class="grid"><div>${card('running','Km this week',km.toFixed(1))}${card('gym','Sets logged',of('gym').reduce((s,e)=>s+(+e.sets||1),0))}${card('training','Sessions',of('training').length)}</div>${body()}<div>${card('recovery','Last sleep (h)',esc(of('recovery')[0]?.['sleep hours']||'–'))}${card('injuries','Active injuries',of('injury').filter(i=>i.status!=='Healed').length)}${card('goals','Goals',of('goal').length)}</div></div><div class="grid">${chart('Running km by week',sums(r,week,'km'))}${chart('Sleep hours',sums(of('recovery'),d=>d.slice(8),'sleep hours'))}</div>`},
+running(){const r=of('run');return `<button class="go" id="rm">Add or see runs</button><div class="grid">${chart('Km per week',sums(r,week,'km'))}${chart('Km per month',sums(r,d=>d.slice(5,7),'km'))}${chart('Km per year',sums(r,d=>d.slice(0,4),'km'))}</div>${calendar('run')}${rows(r)}`},
+gym(){const g=of('gym');return `${addBtn('gym')}<div class="card"><h3>Build me a workout</h3><textarea id="eq" rows="2" style="width:100%" placeholder="Your equipment, goal and time"></textarea><button id="wo">Create workout</button><p id="out" style="white-space:pre-wrap"></p></div>${chart('Volume by day (kg)',sums(g.map(e=>({...e,v:(+e['weight kg']||0)*(+e.reps||0)*(+e.sets||1)})),d=>d.slice(5),'v'))}${calendar('gym')}${rows(g)}`},
+training(){return addBtn('training')+calendar('training')+rows(of('training'))},
+recovery(){const r=of('recovery');return `${addBtn('recovery')}<div class="grid">${['sleep hours','cold plunge min','sauna min'].map(f=>chart(f,sums(r,d=>d.slice(5),f))).join('')}</div>${calendar('recovery')}${rows(r)}`},
+injuries(){return `<p>Tap a body part (it stops spinning while you hold it).</p>${body()}${calendar('injury')}${rows(of('injury'))}`},
+goals(){return addBtn('goal')+of('goal').map(g=>{const h=g.history||[+g.current||0];return `<div class="card"><h3>${esc(g.goal)}</h3><progress style="width:100%" max="${+g.target||1}" value="${+g.current||0}"></progress><p>${+g.current||0} of ${esc(g.target)} ${esc(g.unit)} <button data-tick="${g.id}" data-n="-1">−1</button> <button data-tick="${g.id}" data-n="1">+1</button> <button data-del="${g.id}">Delete</button></p>${chart('Progress',h.slice(-10).map((v,i)=>[i+1,v]))}</div>`}).join('')},
+calendar(){return addBtn('event')+calendar()},
+chat(){return `<div class="card">${chat.map(c=>`<p style="white-space:pre-wrap"><b>${c[0]}:</b> ${esc(c[1])}</p>`).join('')||'Ask about food, training load or anything athlete.'}</div><form id="cf"><input name="q" required placeholder="Your question"><button class="go">Ask</button></form>`},
+settings(){return `<div class="card"><button id="th">Switch dark or light</button> <button id="tut">Tutorial</button> <button id="pp">Privacy and cookies</button> <button id="out2">Sign out</button></div><div class="card"><h3>Pages shown</h3>${PAGES.slice(1,-1).map(p=>`<label><input type="checkbox" data-page="${p}" ${prefs.hidden.includes(p)?'':'checked'}> ${p}</label><br>`).join('')}</div><button id="del" style="background:#a11;color:#fff">Delete account and all data</button>`}};
+function draw(){if(!user)return login();$('#bg').className=page==='home'?'clouds':page;
+ $('#app').innerHTML=`<nav><span class="logo">S.</span>${PAGES.filter(p=>!prefs.hidden.includes(p)).map(p=>`<button data-go="${p}" class="${p===page?'on':''}">${p}</button>`).join('')}</nav><main><h1>${page==='home'?'The Standard':page}</h1>${VIEW[page]()}</main>`}
+function login(){$('#bg').className='clouds';$('#app').innerHTML=`<main style="max-width:380px;text-align:center"><div class="logo" style="font-size:7em">S.</div><h1>The Standard</h1><form id="lf"><input name="email" type="email" required placeholder="Email"><input name="pw" type="password" required minlength="6" placeholder="Password"><button class="go" value="in">Sign in</button><button value="up">Create account</button></form><p><button id="gl">Continue with Google</button></p><p><button id="pp">Privacy and cookies</button></p></main>`}
+const PRIVACY='<h2>Privacy and cookies</h2><p>We store your email and what you enter (training, recovery, injury and goal data) in Google Firebase. Only your account can read it through the app; the person running this project can access the database as its admin. When you use AI features, your photo, question and recent entries are sent to Google Gemini. We do not sell data or show ads.</p><p>We use browser storage to keep you signed in and remember your theme. Google reCAPTCHA checks for abuse and may set cookies. Delete your account in Settings to remove your data.</p>';
+function tutorial(i=0){const s=['Home is your pit wall: tap any widget to see more.','Running: add a Strava screenshot or GPX file, then check the numbers before saving.','Gym, Training and Recovery: log sessions and see your calendar.','Injuries: tap the body. Green is good, orange a niggle, red injured.','Goals, Calendar and Chat bring it together. Settings can hide pages.'];
+ modal(`<h2>Tour ${i+1} of 5</h2><p>${s[i]}</p>${i<4?'<button class="go" id="nx">Next</button>':''}`);if(i<4)$('#nx').onclick=()=>tutorial(i+1)}
+async function wipe(){if(!confirm('Permanently delete your account and ALL data? This cannot be undone.'))return;
+ if(user.providerData[0].providerId==='google.com')await A.reauthenticateWithPopup(user,new A.GoogleAuthProvider);
+ else{const p=prompt('Enter your password to confirm');if(!p)return;await A.reauthenticateWithCredential(user,A.EmailAuthProvider.credential(user.email,p))}
+ for(const d of (await F.getDocs(col())).docs)await F.deleteDoc(d.ref);
+ await F.deleteDoc(pref());await A.deleteUser(user)}
+
+document.onsubmit=async e=>{if(e.target.id==='lf'){e.preventDefault();const {email,pw}=Object.fromEntries(new FormData(e.target));await (e.submitter.value==='up'?A.createUserWithEmailAndPassword:A.signInWithEmailAndPassword)(auth,email,pw)}
+ if(e.target.id==='cf'){e.preventDefault();const q=e.target.q.value;chat.push(['You',q]);draw();chat.push(['Coach',await ask(`You are a careful athlete coach. Not a doctor. Athlete data: ${context()}\nChat: ${JSON.stringify(chat.slice(-8))}`)]);draw()}};
+document.onclick=async e=>{const t=e.target.closest('button,[data-p]');if(!t)return;const d=t.dataset;
+ if(d.go){page=d.go;draw();if(page==='running')runMenu()}
+ if(d.add)entry(d.add);if(d.p)injury(d.p);
+ if(d.m){month.setDate(1);month.setMonth(month.getMonth()+ +d.m);draw()}
+ if(d.day)modal(`<h2>${d.day}</h2>${rows(data.filter(x=>x.date===d.day&&(!d.t||x.type===d.t)))}`);
+ if(d.del&&confirm('Delete this entry?')){await F.deleteDoc(F.doc(col(),d.del));data=data.filter(x=>x.id!==d.del);$('#dlg').close();draw()}
+ if(d.tick){const g=data.find(x=>x.id===d.tick);g.current=(+g.current||0)+ +d.n;g.history=[...(g.history||[]),g.current];await F.updateDoc(F.doc(col(),g.id),{current:g.current,history:g.history});draw()}
+ if(t.id==='rm')runMenu();if(t.id==='tut')tutorial();if(t.id==='pp')modal(PRIVACY);if(t.id==='del')await wipe();
+ if(t.id==='gl')await A.signInWithPopup(auth,new A.GoogleAuthProvider);if(t.id==='out2')await A.signOut(auth);
+ if(t.id==='th'){localStorage.light=document.documentElement.classList.toggle('light')?'1':''}
+ if(t.id==='wo'){$('#out').textContent='Building…';$('#out').textContent=await ask(`Make a gym workout. Equipment/goal: ${$('#eq').value}. Avoid aggravating active injuries. Data: ${context()}`)}};
+document.onchange=async e=>{const p=e.target.dataset.page;if(!p)return;prefs.hidden=e.target.checked?prefs.hidden.filter(x=>x!==p):[...prefs.hidden,p];await F.setDoc(pref(),prefs);draw()};
+if(localStorage.light)document.documentElement.classList.add('light');
+A.onAuthStateChanged(auth,async u=>{user=u;data=[];chat=[];page='home';prefs={hidden:[]};$('#dlg').close();if(!u)return login();
+ const s=await F.getDoc(pref());if(s.exists())prefs=s.data();data=(await F.getDocs(col())).docs.map(d=>({...d.data(),id:d.id}));draw();
+ if(!s.exists()){await F.setDoc(pref(),prefs);tutorial()}});
+</script></body></html>
